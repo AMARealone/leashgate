@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "leashgate"
+version = "0.1.0"
+description = "The firewall for AI agents: check every agent action against your rules before it runs."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+keywords = ["ai", "agents", "guardrails", "llm", "security", "approval"]
+[project.urls]
+Homepage = "https://leashgate.com"
+Documentation = "https://leashgate.com/docs/"
