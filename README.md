@@ -1,4 +1,4 @@
-# Leashgate SDKs
+# Leashgate
 
 **The model can be fooled. The rule can't.**
 
@@ -9,6 +9,25 @@ This repository holds the open-source client libraries (MIT). They have **no dep
 - Website: https://leashgate.com
 - Docs: https://leashgate.com/docs/
 - Why this exists: [9 public incidents where AI agents acted on their own](https://leashgate.com/research/ai-agent-incidents/)
+
+## MCP server: let your coding agent do the setup
+
+Add the Leashgate MCP server and ask in plain words: *"Put my agents behind Leashgate"* or *"Audit my agents and propose Leashgate rules"*. You sign in once, no key to copy. Rules your agent proposes apply only after you approve them.
+
+[![Add to Cursor](https://img.shields.io/badge/Add_to-Cursor-000000?style=for-the-badge&logo=cursor&logoColor=white)](https://cursor.com/en/install-mcp?name=leashgate&config=eyJ1cmwiOiAiaHR0cHM6Ly9ndy5sZWFzaGdhdGUuY29tL21jcCJ9) [![Add to VS Code](https://img.shields.io/badge/Add_to-VS_Code-0078d4?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=leashgate&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A//gw.leashgate.com/mcp%22%7D) [![Add to Claude](https://img.shields.io/badge/Add_to-Claude-D97757?style=for-the-badge&logo=claude&logoColor=white)](https://claude.ai/directory/connectors/leashgate)
+
+```bash
+# Server address, for Claude, ChatGPT and any MCP client
+https://gw.leashgate.com/mcp
+
+claude mcp add --transport http leashgate https://gw.leashgate.com/mcp        # Claude Code
+codex mcp add leashgate --url https://gw.leashgate.com/mcp                     # OpenAI Codex
+gemini extensions install https://github.com/AMARealone/leashgate         # Gemini CLI
+```
+
+Windsurf (`~/.codeium/windsurf/mcp_config.json`): `{ "mcpServers": { "leashgate": { "serverUrl": "https://gw.leashgate.com/mcp" } } }`
+
+Listed in the official MCP Registry as `io.github.AMARealone/leashgate`. Setup guides: [Claude Code](https://leashgate.com/integrations/claude-code/) · [Cursor](https://leashgate.com/integrations/cursor/) · [VS Code](https://leashgate.com/integrations/vscode/) · [Codex](https://leashgate.com/integrations/codex/) · [Gemini CLI](https://leashgate.com/integrations/gemini-cli/) · [Windsurf](https://leashgate.com/integrations/windsurf/)
 
 ## Install
 

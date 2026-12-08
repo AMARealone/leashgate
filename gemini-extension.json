@@ -1,0 +1,9 @@
+{
+  "name": "leashgate",
+  "version": "1.0.0",
+  "description": "Firewall for AI agents. Put your agents behind Leashgate, audit them and propose the rules that protect them.",
+  "mcpServers": {
+    "leashgate": { "httpUrl": "https://gw.leashgate.com/mcp" }
+  },
+  "contextFileName": "GEMINI.md"
+}

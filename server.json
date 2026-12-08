@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.AMARealone/leashgate",
+  "title": "Leashgate",
+  "description": "Firewall for AI agents: check risky actions, approve rules, see what agents did.",
+  "websiteUrl": "https://leashgate.com/docs/integrations/",
+  "repository": { "url": "https://github.com/AMARealone/leashgate", "source": "github" },
+  "version": "1.0.0",
+  "remotes": [ { "type": "streamable-http", "url": "https://gw.leashgate.com/mcp" } ]
+}
