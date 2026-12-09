@@ -1,15 +1,46 @@
 {
   "name": "leashgate",
-  "version": "0.1.0",
-  "description": "The firewall for AI agents: check every agent action against your rules before it runs.",
+  "version": "0.3.0",
+  "description": "The firewall for AI agents: check every agent action against your rules before it runs. Includes `npx leashgate guard` for Claude Code and Cursor.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
-  "scripts": { "build": "tsc -p .", "prepublishOnly": "npm run build" },
-  "keywords": ["ai", "agents", "guardrails", "llm", "security", "approval", "firewall"],
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p .",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "guardrails",
+    "llm",
+    "security",
+    "approval",
+    "firewall",
+    "claude-code",
+    "cursor",
+    "hooks",
+    "coding-agent"
+  ],
   "homepage": "https://leashgate.com/docs/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AMARealone/leashgate.git",
+    "directory": "js"
+  },
+  "bugs": "https://github.com/AMARealone/leashgate/issues",
   "license": "MIT",
-  "engines": { "node": ">=18" },
-  "devDependencies": { "typescript": "^5.6.0" }
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
+  },
+  "bin": {
+    "leashgate": "dist/cli.js"
+  }
 }

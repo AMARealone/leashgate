@@ -2,6 +2,28 @@
 
 The firewall for AI agents. Check every agent action against your rules before it runs.
 
+## Protect Claude Code and Cursor in one command
+
+```bash
+npx leashgate guard
+```
+
+Every command your coding agent runs goes through Leashgate first. Deletes outside the project, database wipes
+(`DROP`, `prisma migrate reset`, `migrate:fresh`), cloud teardown (`railway volume delete`, `terraform destroy`),
+force pushes and secrets sent out are blocked or wait for a tap on your phone. It reads what the command does,
+not how it is spelled: `DIR=~ && rm -rf $DIR` is caught too. Works with `--dangerously-skip-permissions`.
+
+```bash
+npx leashgate guard test     # see what gets stopped, nothing is recorded
+npx leashgate guard status   # what is installed
+npx leashgate guard off      # remove it
+```
+
+Only the command line, the tool name and the paths are sent; never file contents. If Leashgate cannot be reached,
+normal commands run and only the catastrophic ones (`rm -rf ~`, `DROP DATABASE`, disk overwrite) are refused.
+
+## Use it in your own agents
+
 ```bash
 npm install leashgate
 ```
