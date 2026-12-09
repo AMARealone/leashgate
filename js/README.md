@@ -22,6 +22,20 @@ npx leashgate guard off      # remove it
 Only the command line, the tool name and the paths are sent; never file contents. If Leashgate cannot be reached,
 normal commands run and only the catastrophic ones (`rm -rf ~`, `DROP DATABASE`, disk overwrite) are refused.
 
+## Scan a codebase for what its agents can do
+
+```bash
+npx leashgate scan
+```
+
+Reads the repository on your machine and lists the tools your AI agents can call that move money, delete, send or run commands, API keys written in code, and the rules in `CLAUDE.md` or `AGENTS.md` that the model reads but nothing enforces. Nothing is sent.
+
+```bash
+npx leashgate scan --propose        # sends one rule draft per risky tool to your console; nothing applies until you approve
+npx leashgate scan --json           # for CI
+npx leashgate scan --fail-on-risk   # exit code 2 when an unguarded risky tool or a key in code is found
+```
+
 ## Use it in your own agents
 
 ```bash
