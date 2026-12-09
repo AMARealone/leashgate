@@ -4,6 +4,7 @@
 //   npx leashgate guard test     send a few dangerous commands and show what happens
 //   npx leashgate guard status   what is installed where
 //   npx leashgate guard off      remove it
+//   npx leashgate scan [dir]     list what the AI agents in a codebase can do that cannot be undone (--propose, --json, --fail-on-risk)
 //   leashgate hook claude|cursor the hook itself (called by your coding agent, reads the tool call on stdin)
 // Zero dependencies. The hook never sends file contents: only the command line, the tool name and the paths.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
@@ -164,10 +165,30 @@ async function install() {
   console.log(dim("  Restart your coding agent so it loads the hook. Try it: npx leashgate guard test\n"));
 }
 
+async function scanCmd(args: string[]) {
+  // Loaded only here: the hook is a copy of this file alone and never needs it.
+  const { scan, report, rulesFor } = await import("./scan.js");
+  const dir = args.find((a) => !a.startsWith("--")) || ".";
+  const r = scan(dir);
+  if (args.includes("--json")) { console.log(JSON.stringify({ ...r, rules: rulesFor(r) }, null, 2)); return; }
+  console.log(report(r, { bold, dim, col }));
+  if (args.includes("--propose")) {
+    const rules = rulesFor(r);
+    if (!rules.length) { console.log("Nothing to propose."); return; }
+    if (!conf().apiKey) { console.log(`Set your key first: npx leashgate guard, or LEASHGATE_API_KEY. Get one at ${CONSOLE}#/settings/keys`); process.exit(1); }
+    try {
+      const j = await call("/rules/propose", { source: "leashgate scan", summary: `Scanned ${r.files} files: ${r.tools.length} risky tools, ${r.secrets.length} keys in code.`, rules }, 15000);
+      console.log(col(32, "✓ ") + `${rules.length} rule drafts sent. Approve them here: ${CONSOLE}#/policies` + dim(j.id ? `  (${j.id})` : ""));
+    } catch (e: any) { console.log(col(31, "Could not send the drafts: " + e.message)); process.exit(1); }
+  }
+  if (args.includes("--fail-on-risk") && (r.tools.length > r.guarded || r.secrets.length)) process.exit(2);
+}
+
 const [cmd, sub] = process.argv.slice(2);
 if (cmd === "hook") hook(sub || "claude");
 else if (cmd === "guard" && sub === "off") uninstall();
 else if (cmd === "guard" && sub === "status") status();
 else if (cmd === "guard" && sub === "test") test();
 else if (cmd === "guard") install();
-else { console.log(`leashgate ${basename(process.argv[1] || "")}\n\n  npx leashgate guard          protect Claude Code and Cursor\n  npx leashgate guard test     see what gets stopped\n  npx leashgate guard status   what is installed\n  npx leashgate guard off      remove it\n\nDocs: https://leashgate.com/docs/`); }
+else if (cmd === "scan") scanCmd(process.argv.slice(3));
+else { console.log(`leashgate ${basename(process.argv[1] || "")}\n\n  npx leashgate guard          protect Claude Code and Cursor\n  npx leashgate guard test     see what gets stopped\n  npx leashgate guard status   what is installed\n  npx leashgate guard off      remove it\n  npx leashgate scan [dir]     list what your AI agents can do that cannot be undone\n  npx leashgate scan --propose send rule drafts to your console\n\nDocs: https://leashgate.com/docs/`); }
