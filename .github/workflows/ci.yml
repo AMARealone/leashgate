@@ -2,8 +2,10 @@ name: ci
 on: [push, pull_request]
 jobs:
   python:
-    runs-on: ubuntu-latest
+    # Python 3.8 is no longer installable on ubuntu-latest (24.04), so the Python tests run on 22.04.
+    runs-on: ubuntu-22.04
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.8", "3.12"]
     steps:
