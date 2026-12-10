@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "leashgate": {
+      "type": "http",
+      "url": "https://gw.leashgate.com/mcp"
+    }
+  }
+}

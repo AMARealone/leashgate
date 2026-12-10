@@ -27,6 +27,8 @@ gemini extensions install https://github.com/AMARealone/leashgate         # Gemi
 
 Windsurf (`~/.codeium/windsurf/mcp_config.json`): `{ "mcpServers": { "leashgate": { "serverUrl": "https://gw.leashgate.com/mcp" } } }`
 
+[![Leashgate MCP connector](https://glama.ai/mcp/connectors/io.github.AMARealone/leashgate/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.AMARealone/leashgate)
+
 Listed in the official MCP Registry as `io.github.AMARealone/leashgate`. Setup guides: [Claude Code](https://leashgate.com/integrations/claude-code/) · [Cursor](https://leashgate.com/integrations/cursor/) · [VS Code](https://leashgate.com/integrations/vscode/) · [Codex](https://leashgate.com/integrations/codex/) · [Gemini CLI](https://leashgate.com/integrations/gemini-cli/) · [Windsurf](https://leashgate.com/integrations/windsurf/)
 
 ## Install
