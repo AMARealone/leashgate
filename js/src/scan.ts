@@ -9,17 +9,34 @@ const AI = /(from\s+['"](openai|@anthropic-ai\/sdk|ai|@ai-sdk\/[\w-]+|langchain[
 const LIB = /openai|anthropic|langchain|crewai|llama_?index|genai|generativeai|modelcontextprotocol|mastra|autogen|pydantic_ai|smolagents|@ai-sdk|agents/i;
 const TOOL_PATTERNS = [
   /\bname\s*:\s*["'`]([A-Za-z][\w.-]{2,60})["'`]/g,
-  /@(?:\w+\.)?(?:tool|function_tool)\b[^\n]*\n\s*(?:async\s+)?def\s+(\w+)/g,
+  /@(?:\w+\.)?(?:tool|function_tool)\b(?:\([^)]*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g,
+  /\bname_override\s*=\s*["']([\w.-]+)["']/g,
   /\b(?:server\.tool|server\.registerTool|registerTool|\.tool)\(\s*["'`]([\w.-]+)["'`]/g,
   /\btool\(\s*["'`]([\w.-]+)["'`]/g,
 ];
-const KINDS: [string, RegExp][] = [
-  ["money", /refund|payout|pay(ment)?|charge|transfer|wire|withdraw|invoice|discount|purchase|checkout|trade|order_(create|place)|place_order|buy|sell/i],
-  ["destroy", /delete|drop|truncate|destroy|wipe|purge|erase|remove|reset|teardown/i],
-  ["send", /send|email|sms|message|notify|publish|tweet|broadcast|campaign|invite/i],
-  ["exec", /exec|shell|bash|run_command|command|eval|spawn|deploy|terraform|kubectl|migrate/i],
-  ["data", /export|download|dump|share|upload/i],
+const KINDS: [string, string[]][] = [
+  ["money", ["refund", "payout", "payouts", "pay", "payment", "payments", "charge", "transfer", "wire", "withdraw", "invoice", "purchase", "checkout", "trade", "buy", "sell", "order", "subscribe", "bill", "book", "reserve"]],
+  ["destroy", ["delete", "drop", "truncate", "destroy", "wipe", "purge", "erase", "remove", "reset", "teardown", "cancel", "revoke", "terminate"]],
+  ["send", ["send", "email", "mail", "sms", "message", "notify", "publish", "tweet", "post", "broadcast", "campaign", "invite", "reply", "dm"]],
+  ["exec", ["exec", "execute", "shell", "bash", "command", "eval", "spawn", "deploy", "terraform", "kubectl", "migrate", "sql"]],
+  ["data", ["export", "download", "dump", "share", "upload", "sync"]],
 ];
+const READ = ["get", "lookup", "list", "fetch", "find", "search", "read", "check", "view", "show", "describe", "retrieve", "preview", "estimate", "validate", "verify", "count"];
+/** "refundOrder", "refund_order" and "refund-order" all read as the words refund, order. */
+const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** What a tool can do, from the verbs in its name. Event names and constants (ROOM_DELETED), flags (can_publish, is_paid) and counters are not tools. */
+function kindOf(tool: string): string | undefined {
+  if (/^[A-Z0-9_]+$/.test(tool) || /^(can|is|has|num|should|on|did|will|allow|enable|disable|max|min|total|count)([_A-Z-]|$)/.test(tool)) return undefined;
+  const w = words(tool);
+  // A tool that only reads (get_invoice_status, lookup_order, list_payments) cannot cost money or data by itself.
+  if (READ.includes(w[0])) return undefined;
+  return KINDS.find(([, verbs]) => w.some((x) => verbs.includes(x)))?.[0];
+}
+/** A bundled or minified file is someone else's code shipped as one blob (a vendor SDK in public/, a build output): its names are not this project's tools. */
+const bundled = (rel: string, s: string) => /(^|\/)(public|static|assets|vendor|third_party|bower_components|lib\/vendor)\//.test(rel) || /\.min\.[cm]?js$/.test(rel)
+  || s.split("\n").some((l) => l.length > 3000) || (s.length > 40000 && s.length / Math.max(1, s.split("\n").length) > 250);
+/** A `name: "..."` is a tool only when it sits in a tool definition: a description, parameters or a schema right next to it. */
+const inToolDef = (s: string, i: number) => /description|parameters|input_?schema|inputSchema|"function"|'function'|\bfunction_call\b|z\.object/i.test(s.slice(Math.max(0, i - 160), i + 400));
 /** Calls made straight to a model provider's address, with no SDK: still an AI agent, and its spend is what a daily budget and a loop stop protect. */
 const DIRECT: [string, RegExp][] = [
   ["openai", /api\.openai\.com/], ["anthropic", /api\.anthropic\.com/], ["google", /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com/],
@@ -64,6 +81,10 @@ export function scan(root: string): ScanResult {
       continue;
     }
     r.files++;
+    if (bundled(rel, s)) {
+      if (!/\.example|\.sample|test|spec|fixture|mock/i.test(rel)) { const k = SECRET.exec(s); if (k) r.secrets.push({ file: rel, line: lineOf(s, k.index), hint: k[1].slice(0, 7) + "…" + k[1].slice(-4) }); }
+      continue;
+    }
     const m = AI.exec(s);
     if (m) { r.aiFiles.push(rel); const lib = (m[0].match(/['"]([^'"]+)['"]/)?.[1] || m[0].trim().split(/\s+/)[1] || "").replace(/^@/, ""); if (LIB.test(lib)) libs.add(lib.split("/")[0]); }
     if (/leashgate/i.test(s) && /check|guard|actions\/check|LEASHGATE/.test(s)) r.guarded++;
@@ -77,8 +98,8 @@ export function scan(root: string): ScanResult {
     for (const re of TOOL_PATTERNS) {
       re.lastIndex = 0; let x: RegExpExecArray | null;
       while ((x = re.exec(s))) {
-        const tool = x[1]; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
-        const kind = KINDS.find(([, k]) => k.test(tool))?.[0];
+        const tool = x[1]; if (re === TOOL_PATTERNS[0] && !inToolDef(s, x.index)) continue; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
+        const kind = kindOf(tool);
         if (!kind) continue;
         seen.add(tool); r.tools.push({ kind, tool, file: rel, line: lineOf(s, x.index) });
       }
