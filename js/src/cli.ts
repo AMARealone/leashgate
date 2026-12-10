@@ -4,12 +4,13 @@
 //   npx leashgate guard test     send a few dangerous commands and show what happens
 //   npx leashgate guard status   what is installed where
 //   npx leashgate guard off      remove it
-//   npx leashgate scan [dir]     list what the AI agents in a codebase can do that cannot be undone (--propose, --json, --fail-on-risk)
+//   npx leashgate scan [dir]     list what the AI agents in a codebase can do that cannot be undone (--open, --propose, --json, --fail-on-risk)
 //   leashgate hook claude|cursor the hook itself (called by your coding agent, reads the tool call on stdin)
 // Zero dependencies. The hook never sends file contents: only the command line, the tool name and the paths.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname, basename } from "node:path";
+import { join, dirname, basename, resolve as resolvePath } from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 
@@ -20,6 +21,7 @@ const HOOK = join(DIR, "hook.mjs");
 const CLAUDE = join(HOME, ".claude", "settings.json");
 const CURSOR = join(HOME, ".cursor", "hooks.json");
 const CONSOLE = "https://leashgate.com/console/";
+const SITE = "https://leashgate.com";
 
 type Conf = { apiKey?: string; baseUrl?: string };
 const readJson = (f: string): any => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
@@ -165,6 +167,19 @@ async function install() {
   console.log(dim("  Restart your coding agent so it loads the hook. Try it: npx leashgate guard test\n"));
 }
 
+/** The scan as a link to the preview page. Tool names, file paths and counts only, never code, and only in the fragment. */
+function previewUrl(r: any, dir: string): string {
+  const root = basename(resolvePath(dir)) || "project";
+  const data = { v: 1, root: root.slice(0, 60), files: r.files, libs: r.libs.slice(0, 8), guarded: r.guarded, secrets: r.secrets.length,
+    tools: r.tools.slice(0, 40).map((t: any) => [t.kind, t.tool.slice(0, 60), t.file.slice(0, 120), t.line]),
+    prompt: r.promptRules.slice(0, 6).map((p: any) => [p.file.slice(0, 80), p.lines]) };
+  return `${SITE}/console/?scan=local#s=${Buffer.from(JSON.stringify(data)).toString("base64url")}`;
+}
+function openBrowser(url: string) {
+  const [cmd, a] = process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+  try { spawn(cmd, a as string[], { stdio: "ignore", detached: true }).unref(); } catch { console.log(url); }
+}
+
 async function scanCmd(args: string[]) {
   // Loaded only here: the hook is a copy of this file alone and never needs it.
   const { scan, report, rulesFor } = await import("./scan.js");
@@ -172,6 +187,13 @@ async function scanCmd(args: string[]) {
   const r = scan(dir);
   if (args.includes("--json")) { console.log(JSON.stringify({ ...r, rules: rulesFor(r) }, null, 2)); return; }
   console.log(report(r, { bold, dim, col }));
+  // The same result as a page: one rule drafted per risky tool, ready to switch on. The result travels in the part of the
+  // address after "#", which a browser never sends to a server: it stays on this machine until you choose to create a workspace.
+  if (r.tools.length) {
+    const url = previewUrl(r, dir);
+    if (args.includes("--open")) { openBrowser(url); console.log(col(32, "✓ ") + "Opened the preview in your browser." + dim("  Nothing was sent: the result is in the address, after #.") + "\n"); }
+    else console.log(bold("Preview") + "\n  npx leashgate scan --open      " + dim("see one drafted rule per risky tool, in your browser; nothing is sent") + "\n");
+  }
   if (args.includes("--propose")) {
     const rules = rulesFor(r);
     if (!rules.length) { console.log("Nothing to propose."); return; }

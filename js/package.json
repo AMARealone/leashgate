@@ -1,6 +1,6 @@
 {
   "name": "leashgate",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "The firewall for AI agents: check every agent action against your rules before it runs. Includes `npx leashgate guard` for Claude Code and Cursor.",
   "type": "module",
   "main": "dist/index.js",
