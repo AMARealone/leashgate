@@ -20,6 +20,12 @@ const KINDS: [string, RegExp][] = [
   ["exec", /exec|shell|bash|run_command|command|eval|spawn|deploy|terraform|kubectl|migrate/i],
   ["data", /export|download|dump|share|upload/i],
 ];
+/** Calls made straight to a model provider's address, with no SDK: still an AI agent, and its spend is what a daily budget and a loop stop protect. */
+const DIRECT: [string, RegExp][] = [
+  ["openai", /api\.openai\.com/], ["anthropic", /api\.anthropic\.com/], ["google", /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com/],
+  ["mistral", /api\.mistral\.ai/], ["groq", /api\.groq\.com/], ["deepseek", /api\.deepseek\.com/], ["xai", /api\.x\.ai/], ["openrouter", /openrouter\.ai\/api/],
+  ["cohere", /api\.cohere\.(ai|com)/], ["together", /api\.together\.(xyz|ai)/], ["perplexity", /api\.perplexity\.ai/], ["elevenlabs", /api\.elevenlabs\.io/], ["replicate", /api\.replicate\.com/],
+];
 const SECRET = /\b(sk-(?:proj-)?[A-Za-z0-9_-]{24,}|sk-ant-[A-Za-z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35}|xox[bpa]-[0-9A-Za-z-]{10,}|ghp_[A-Za-z0-9]{30,}|rk_live_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{20,})\b/;
 const PROMPT_FILES = ["CLAUDE.md", "AGENTS.md", ".cursorrules", "GEMINI.md", ".windsurfrules", "copilot-instructions.md"];
 
@@ -27,6 +33,8 @@ export interface Finding { kind: string; tool: string; file: string; line: numbe
 export interface ScanResult {
   root: string; files: number; aiFiles: string[]; libs: string[]; tools: Finding[]; secrets: { file: string; line: number; hint: string }[];
   promptRules: { file: string; lines: number }[]; guarded: number;
+  /** Files that call a model provider directly over HTTP, and which providers. */
+  direct: string[]; providers: string[];
 }
 
 function walk(dir: string, out: string[], depth = 0) {
@@ -38,15 +46,15 @@ function walk(dir: string, out: string[], depth = 0) {
     const p = join(dir, n);
     let st; try { st = statSync(p); } catch { continue; }
     if (st.isDirectory()) walk(p, out, depth + 1);
-    else if (st.size < 500_000 && (EXT.has(extname(n)) || PROMPT_FILES.includes(n) || /\.mdc$/.test(n))) out.push(p);
+    else if (st.size < 2_000_000 && (EXT.has(extname(n)) || PROMPT_FILES.includes(n) || /\.mdc$/.test(n))) out.push(p);
   }
 }
 const lineOf = (s: string, i: number) => s.slice(0, i).split("\n").length;
 
 export function scan(root: string): ScanResult {
   const files: string[] = []; walk(root, files);
-  const r: ScanResult = { root, files: 0, aiFiles: [], libs: [], tools: [], secrets: [], promptRules: [], guarded: 0 };
-  const libs = new Set<string>(), seen = new Set<string>();
+  const r: ScanResult = { root, files: 0, aiFiles: [], libs: [], tools: [], secrets: [], promptRules: [], guarded: 0, direct: [], providers: [] };
+  const libs = new Set<string>(), seen = new Set<string>(), provs = new Set<string>();
   for (const f of files) {
     let s = ""; try { s = readFileSync(f, "utf8"); } catch { continue; }
     const rel = relative(root, f) || basename(f), name = basename(f);
@@ -59,6 +67,8 @@ export function scan(root: string): ScanResult {
     const m = AI.exec(s);
     if (m) { r.aiFiles.push(rel); const lib = (m[0].match(/['"]([^'"]+)['"]/)?.[1] || m[0].trim().split(/\s+/)[1] || "").replace(/^@/, ""); if (LIB.test(lib)) libs.add(lib.split("/")[0]); }
     if (/leashgate/i.test(s) && /check|guard|actions\/check|LEASHGATE/.test(s)) r.guarded++;
+    const hit = DIRECT.filter(([, re]) => re.test(s)).map(([n]) => n);
+    if (hit.length) { r.direct.push(rel); hit.forEach((n) => provs.add(n)); }
     if (!/\.example|\.sample|test|spec|fixture|mock/i.test(rel)) {
       const k = SECRET.exec(s);
       if (k) r.secrets.push({ file: rel, line: lineOf(s, k.index), hint: k[1].slice(0, 7) + "…" + k[1].slice(-4) });
@@ -67,14 +77,14 @@ export function scan(root: string): ScanResult {
     for (const re of TOOL_PATTERNS) {
       re.lastIndex = 0; let x: RegExpExecArray | null;
       while ((x = re.exec(s))) {
-        const tool = x[1]; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool)) continue;
+        const tool = x[1]; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
         const kind = KINDS.find(([, k]) => k.test(tool))?.[0];
         if (!kind) continue;
         seen.add(tool); r.tools.push({ kind, tool, file: rel, line: lineOf(s, x.index) });
       }
     }
   }
-  r.libs = [...libs].slice(0, 8);
+  r.libs = [...libs].slice(0, 8); r.providers = [...provs].slice(0, 8);
   return r;
 }
 
@@ -95,6 +105,7 @@ export function report(r: ScanResult, fmt: { bold: (s: string) => string; dim: (
   const pad = (s: string, n: number) => (s + " ".repeat(n)).slice(0, Math.max(n, s.length));
   out.push("", bold("Leashgate scan") + dim(`  ${r.root}  ·  ${r.files} files read, nothing sent`), "");
   out.push(`  ${pad("AI agents", 14)}${r.aiFiles.length ? `${r.aiFiles.length} file${r.aiFiles.length > 1 ? "s" : ""} call an AI SDK${r.libs.length ? dim(" (" + r.libs.join(", ") + ")") : ""}` : dim("no AI SDK found")}`);
+  if (r.direct.length) out.push(`  ${pad("AI calls", 14)}${r.direct.length} file${r.direct.length > 1 ? "s" : ""} call a model provider directly${dim(" (" + r.providers.join(", ") + "): a daily budget and a loop stop protect their spend")}`);
   out.push(`  ${pad("Risky tools", 14)}${r.tools.length ? col(r.tools.length ? 33 : 32, String(r.tools.length)) + dim(" an agent can call that move money, delete, send or run commands") : dim("none found")}`);
   const KC: Record<string, number> = { money: 33, destroy: 31, send: 35, exec: 31, data: 36 };
   for (const f of r.tools.slice(0, 25)) out.push(`    ${col(KC[f.kind] || 37, pad(f.kind, 8))} ${pad(f.tool, 28)} ${dim(f.file + ":" + f.line)}`);

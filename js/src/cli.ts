@@ -171,6 +171,7 @@ async function install() {
 function previewUrl(r: any, dir: string): string {
   const root = basename(resolvePath(dir)) || "project";
   const data = { v: 1, root: root.slice(0, 60), files: r.files, libs: r.libs.slice(0, 8), guarded: r.guarded, secrets: r.secrets.length,
+    direct: r.direct.length, providers: r.providers,
     tools: r.tools.slice(0, 40).map((t: any) => [t.kind, t.tool.slice(0, 60), t.file.slice(0, 120), t.line]),
     prompt: r.promptRules.slice(0, 6).map((p: any) => [p.file.slice(0, 80), p.lines]) };
   return `${SITE}/console/?scan=local#s=${Buffer.from(JSON.stringify(data)).toString("base64url")}`;
@@ -189,10 +190,10 @@ async function scanCmd(args: string[]) {
   console.log(report(r, { bold, dim, col }));
   // The same result as a page: one rule drafted per risky tool, ready to switch on. The result travels in the part of the
   // address after "#", which a browser never sends to a server: it stays on this machine until you choose to create a workspace.
-  if (r.tools.length) {
+  if (r.tools.length || r.direct.length) {
     const url = previewUrl(r, dir);
     if (args.includes("--open")) { openBrowser(url); console.log(col(32, "✓ ") + "Opened the preview in your browser." + dim("  Nothing was sent: the result is in the address, after #.") + "\n"); }
-    else console.log(bold("Preview") + "\n  npx leashgate scan --open      " + dim("see one drafted rule per risky tool, in your browser; nothing is sent") + "\n");
+    else console.log(bold("Preview") + "\n  npx leashgate scan --open      " + dim("see what Leashgate would put in front of these agents, in your browser; nothing is sent") + "\n");
   }
   if (args.includes("--propose")) {
     const rules = rulesFor(r);
