@@ -1,0 +1,22 @@
+name: publish n8n-nodes-leashgate
+# Runs when a tag like n8n-v0.1.0 is pushed. Publishes to npm with a provenance statement,
+# which n8n requires for verified community nodes. Needs the repository secret NPM_TOKEN.
+on:
+  push:
+    tags: ["n8n-v*"]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: cd integrations/n8n && npm install --ignore-scripts && npm run build && npm test
+      - run: cd integrations/n8n && npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

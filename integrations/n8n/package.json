@@ -1,0 +1,50 @@
+{
+  "name": "n8n-nodes-leashgate",
+  "version": "0.1.0",
+  "description": "Leashgate for n8n: check a risky step (refund, delete, send, deploy) against your rules before it runs. Allowed, held for human approval, or blocked.",
+  "keywords": [
+    "n8n-community-node-package",
+    "leashgate",
+    "ai agents",
+    "guardrails",
+    "human approval",
+    "ai security"
+  ],
+  "license": "MIT",
+  "homepage": "https://leashgate.com",
+  "author": {
+    "name": "Leashgate",
+    "email": "hello@leashgate.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AMARealone/leashgate.git",
+    "directory": "integrations/n8n"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && node copy-icons.js",
+    "lint": "tsc --noEmit",
+    "test": "node test/node.test.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/LeashgateApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Leashgate/Leashgate.node.js"
+    ]
+  },
+  "devDependencies": {
+    "n8n-workflow": "*",
+    "typescript": "~5.9.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

@@ -1,0 +1,20 @@
+name: publish langchain-leashgate
+# Runs when a tag like langchain-v0.1.0 is pushed. Uses PyPI trusted publishing: no token stored anywhere.
+on:
+  push:
+    tags: ["langchain-v*"]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install langchain langchain-core build && cd integrations/langchain && python -m unittest discover -s tests -v && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: integrations/langchain/dist

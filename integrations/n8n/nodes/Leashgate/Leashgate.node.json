@@ -1,0 +1,2 @@
+{ "node": "n8n-nodes-leashgate.leashgate", "nodeVersion": "1.0", "codexVersion": "1.0", "categories": ["Development", "Utility"],
+  "resources": { "primaryDocumentation": [{ "url": "https://leashgate.com/docs/" }] } }

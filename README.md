@@ -77,6 +77,11 @@ const dropTable = lg.guard("drop_table", async (args: { table: string }) => {
 await dropTable({ table: "customers" }); // throws ActionBlocked if a rule says no
 ```
 
+## Framework integrations
+
+- **LangChain**: `pip install langchain-leashgate`, then `create_agent(..., middleware=[LeashgateMiddleware()])`. Every tool call is checked before it runs. See [integrations/langchain](integrations/langchain).
+- **n8n**: community node `n8n-nodes-leashgate`, with Allowed / Needs Approval / Blocked outputs to put in front of a risky step. See [integrations/n8n](integrations/n8n).
+
 ## What a check returns
 
 | decision | meaning | SDK behaviour |
