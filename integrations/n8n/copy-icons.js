@@ -1,5 +1,7 @@
-// tsc does not copy the icon: put it next to the compiled node.
+// tsc does not copy icons or the codex file: put them next to the compiled files.
 const fs = require("fs");
-fs.copyFileSync("nodes/Leashgate/leashgate.svg", "dist/nodes/Leashgate/leashgate.svg");
-fs.copyFileSync("nodes/Leashgate/leashgate.svg", "dist/credentials/leashgate.svg");
+for (const f of ["leashgate.svg", "leashgate.dark.svg"]) {
+  fs.copyFileSync("nodes/Leashgate/" + f, "dist/nodes/Leashgate/" + f);
+  fs.copyFileSync("credentials/" + f, "dist/credentials/" + f);
+}
 fs.copyFileSync("nodes/Leashgate/Leashgate.node.json", "dist/nodes/Leashgate/Leashgate.node.json");

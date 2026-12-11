@@ -10,7 +10,7 @@ export class Leashgate implements INodeType {
   description: INodeTypeDescription = {
     displayName: "Leashgate",
     name: "leashgate",
-    icon: "file:leashgate.svg",
+    icon: { light: "file:leashgate.svg", dark: "file:leashgate.dark.svg" },
     group: ["transform"],
     version: 1,
     subtitle: '={{"Check " + $parameter["action"]}}',
@@ -23,9 +23,13 @@ export class Leashgate implements INodeType {
     credentials: [{ name: "leashgateApi", required: true }],
     properties: [
       { displayName: "Connect only the Allowed output to the step you want to protect. Held actions appear in the Leashgate console and on your phone.", name: "notice", type: "notice", default: "" },
+      {
+        displayName: "Operation", name: "operation", type: "options", noDataExpression: true, default: "checkAction",
+        options: [{ name: "Check Action", value: "checkAction", action: "Check an action against your rules", description: "Ask Leashgate whether the next step may run" }],
+      },
       { displayName: "Agent", name: "agent", type: "string", default: "n8n-workflow", required: true, description: "The name this workflow appears under in the Leashgate console. Rules can target it." },
       { displayName: "Action", name: "action", type: "string", default: "", required: true, placeholder: "e.g. issue_refund", description: "What the next step does. Rules match on this name." },
-      { displayName: "Parameters (JSON)", name: "params", type: "json", default: "={{ JSON.stringify($json) }}", description: "The arguments Leashgate checks, such as amount, recipient or environment. Defaults to the incoming item." },
+      { displayName: "Parameters (JSON)", name: "params", type: "json", required: true, default: "={{ JSON.stringify($json) }}", description: "The arguments Leashgate checks, such as amount, recipient or environment. Defaults to the incoming item." },
       {
         displayName: "Options", name: "options", type: "collection", placeholder: "Add Option", default: {},
         options: [
@@ -53,7 +57,7 @@ export class Leashgate implements INodeType {
       try {
         d = await this.helpers.httpRequestWithAuthentication.call(this, "leashgateApi", {
           method: "POST", url: base + "/actions/check", json: true,
-          headers: { "x-leash-agent": agent, "User-Agent": "n8n-nodes-leashgate/0.1.0" },
+          headers: { "x-leash-agent": agent, "User-Agent": "n8n-nodes-leashgate/0.1.1" },
           body: { agent, action, params },
         }) as IDataObject;
       } catch (e) {

@@ -3,7 +3,7 @@ import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, INo
 export class LeashgateApi implements ICredentialType {
   name = "leashgateApi";
   displayName = "Leashgate API";
-  icon: Icon = "file:leashgate.svg";
+  icon: Icon = { light: "file:leashgate.svg", dark: "file:leashgate.dark.svg" };
   documentationUrl = "https://leashgate.com/docs/";
   properties: INodeProperties[] = [
     { displayName: "API Key", name: "apiKey", type: "string", typeOptions: { password: true }, default: "", required: true, description: "Your Leashgate key (Settings → API keys in the Leashgate console)" },
