@@ -57,7 +57,7 @@ export class Leashgate implements INodeType {
       try {
         d = await this.helpers.httpRequestWithAuthentication.call(this, "leashgateApi", {
           method: "POST", url: base + "/actions/check", json: true,
-          headers: { "x-leash-agent": agent, "User-Agent": "n8n-nodes-leashgate/0.1.1" },
+          headers: { "x-leash-agent": agent, "User-Agent": "n8n-nodes-leashgate/0.1.2" },
           body: { agent, action, params },
         }) as IDataObject;
       } catch (e) {

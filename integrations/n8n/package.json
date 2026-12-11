@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-leashgate",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Leashgate for n8n: check a risky step (refund, delete, send, deploy) against your rules before it runs. Allowed, held for human approval, or blocked.",
   "keywords": [
     "n8n-community-node-package",
@@ -14,7 +14,7 @@
   "homepage": "https://leashgate.com",
   "author": {
     "name": "Leashgate",
-    "email": "thefirstquality01@gmail.com"
+    "email": "hello@leashgate.com"
   },
   "repository": {
     "type": "git",
