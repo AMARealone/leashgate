@@ -37,6 +37,16 @@ const bundled = (rel: string, s: string) => /(^|\/)(public|static|assets|vendor|
   || s.split("\n").some((l) => l.length > 3000) || (s.length > 40000 && s.length / Math.max(1, s.split("\n").length) > 250);
 /** A `name: "..."` is a tool only when it sits in a tool definition: a description, parameters or a schema right next to it. */
 const inToolDef = (s: string, i: number) => /description|parameters|input_?schema|inputSchema|"function"|'function'|\bfunction_call\b|z\.object/i.test(s.slice(Math.max(0, i - 160), i + 400));
+/** Analytics and ad-pixel events (Meta Pixel and Conversions API, GA4, gtag, Segment, PostHog, TikTok, Snap…) are named like money tools
+ *  ("Purchase", "InitiateCheckout", "refund") but no agent can call them: a match inside a tracking call is never a tool. */
+const PIXEL_EVENTS = new Set(["Purchase", "AddPaymentInfo", "InitiateCheckout", "AddToCart", "AddToWishlist", "CompleteRegistration", "CompletePayment", "PlaceAnOrder", "Lead", "Subscribe", "StartTrial", "ViewContent", "Search", "Contact", "Donate", "Schedule", "SubmitApplication", "CustomizeProduct", "FindLocation", "PageView", "Checkout", "PURCHASE", "SIGN_UP", "START_CHECKOUT", "ADD_CART"]);
+const TRACKING = /\b(send_?capi\s*\(|fbq\s*\(|gtag\s*\(|dataLayer\s*\.\s*push|ttq\s*\.\s*track|snaptr\s*\(|twq\s*\(|rdt\s*\(|plausible\s*\(|umami\s*\.\s*track|posthog\s*\.\s*capture|mixpanel\s*\.\s*track|amplitude\s*\.\s*track|(?:analytics|segment|rudderanalytics|klaviyo|heap)\s*\.\s*track|logEvent\s*\(|trackEvent\s*\(|event_name\s*[:=]|eventName\s*[:=]|conversions?[ _-]?api|graph\.facebook\.com\/[^"'`\s]*\/events)/i;
+/** The tracking call opens on the same line as the event name or at most two lines above it (sendCapi(env, [\n  { name: "Purchase" ...). */
+const isTrackingEvent = (s: string, i: number, tool: string) => {
+  if (PIXEL_EVENTS.has(tool)) return true;
+  const end = s.indexOf("\n", i);
+  return TRACKING.test(s.slice(Math.max(0, i - 400), i).split("\n").slice(-3).join("\n") + s.slice(i, end < 0 ? undefined : end));
+};
 /** Calls made straight to a model provider's address, with no SDK: still an AI agent, and its spend is what a daily budget and a loop stop protect. */
 const DIRECT: [string, RegExp][] = [
   ["openai", /api\.openai\.com/], ["anthropic", /api\.anthropic\.com/], ["google", /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com/],
@@ -98,7 +108,7 @@ export function scan(root: string): ScanResult {
     for (const re of TOOL_PATTERNS) {
       re.lastIndex = 0; let x: RegExpExecArray | null;
       while ((x = re.exec(s))) {
-        const tool = x[1]; if (re === TOOL_PATTERNS[0] && !inToolDef(s, x.index)) continue; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
+        const tool = x[1]; if (re === TOOL_PATTERNS[0] && !inToolDef(s, x.index)) continue; if (isTrackingEvent(s, x.index, x[1])) continue; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
         const kind = kindOf(tool);
         if (!kind) continue;
         seen.add(tool); r.tools.push({ kind, tool, file: rel, line: lineOf(s, x.index) });
