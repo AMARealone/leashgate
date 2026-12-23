@@ -21,6 +21,11 @@ const KINDS: [string, string[]][] = [
   ["exec", ["exec", "execute", "shell", "bash", "command", "eval", "spawn", "deploy", "terraform", "kubectl", "migrate", "sql"]],
   ["data", ["export", "download", "dump", "share", "upload", "sync"]],
 ];
+/** Reading a secret or fetching a URL looks harmless by its verb ("read_credentials", "fetch_url"), yet it is how an agent is made to leak a key or reach an internal address. */
+const SECRET_NOUNS = new Set(["secret", "secrets", "credential", "credentials", "password", "passwords", "passwd", "dotenv", "env", "vault", "keychain", "apikey", "apikeys"]);
+const NET_WORDS = new Set(["url", "http", "https", "curl", "browse", "navigate", "scrape", "crawl", "webhook", "web", "internet"]);
+const readsSecret = (w: string[]) => w.some((x) => SECRET_NOUNS.has(x)) || w.some((x, i) => x === "api" && w[i + 1] === "key") || w.some((x, i) => x === "private" && w[i + 1] === "key") || w.some((x, i) => x === "ssh" && (w[i + 1] === "key" || w[i + 1] === "keys"));
+const reachesNetwork = (w: string[]) => w.some((x) => NET_WORDS.has(x));
 const READ = ["get", "lookup", "list", "fetch", "find", "search", "read", "check", "view", "show", "describe", "retrieve", "preview", "estimate", "validate", "verify", "count"];
 /** "refundOrder", "refund_order" and "refund-order" all read as the words refund, order. */
 const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -28,10 +33,14 @@ const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLo
 function kindOf(tool: string): string | undefined {
   if (/^[A-Z0-9_]+$/.test(tool) || /^(can|is|has|num|should|on|did|will|allow|enable|disable|max|min|total|count)([_A-Z-]|$)/.test(tool)) return undefined;
   const w = words(tool);
+  if (readsSecret(w)) return "secret";
+  if (reachesNetwork(w) && !w.includes("webhook")) return "net";
   // A tool that only reads (get_invoice_status, lookup_order, list_payments) cannot cost money or data by itself.
   if (READ.includes(w[0])) return undefined;
   return KINDS.find(([, verbs]) => w.some((x) => verbs.includes(x)))?.[0];
 }
+/** "base_url" and "api_key" are settings; "fetch_url" and "get_secret" are tools: the first word is an action. */
+const startsWithVerb = (tool: string) => { const v = words(tool)[0]; return READ.includes(v) || KINDS.some(([, vs]) => vs.includes(v)); };
 /** A bundled or minified file is someone else's code shipped as one blob (a vendor SDK in public/, a build output): its names are not this project's tools. */
 const bundled = (rel: string, s: string) => /(^|\/)(public|static|assets|vendor|third_party|bower_components|lib\/vendor)\//.test(rel) || /\.min\.[cm]?js$/.test(rel)
   || s.split("\n").some((l) => l.length > 3000) || (s.length > 40000 && s.length / Math.max(1, s.split("\n").length) > 250);
@@ -108,7 +117,7 @@ export function scan(root: string): ScanResult {
     for (const re of TOOL_PATTERNS) {
       re.lastIndex = 0; let x: RegExpExecArray | null;
       while ((x = re.exec(s))) {
-        const tool = x[1]; if (re === TOOL_PATTERNS[0] && !inToolDef(s, x.index)) continue; if (isTrackingEvent(s, x.index, x[1])) continue; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || /(_key|_id|_url|_token|_name|_secret)$/i.test(tool)) continue;
+        const tool = x[1]; if (re === TOOL_PATTERNS[0] && !inToolDef(s, x.index)) continue; if (isTrackingEvent(s, x.index, x[1])) continue; if (seen.has(tool) || /^(name|tool|function|default|user|assistant|system|model)$/i.test(tool) || (/(_key|_id|_url|_token|_name|_secret)$/i.test(tool) && !startsWithVerb(tool))) continue;
         const kind = kindOf(tool);
         if (!kind) continue;
         seen.add(tool); r.tools.push({ kind, tool, file: rel, line: lineOf(s, x.index) });
@@ -119,6 +128,8 @@ export function scan(root: string): ScanResult {
   return r;
 }
 
+/** Loopback, private-network and cloud-metadata addresses: what DNS-rebinding and server-side request forgery aim an agent at. */
+export const INTERNAL_ADDRESS = "^https?://(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|169\\.254\\.|0\\.0\\.0\\.0|\\[::1\\])";
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** One rule per risky tool, in the shape POST /v1/rules/propose takes. Money waits above $500, destructive and exec calls wait for a human, sends are rate-limited. */
 export function rulesFor(r: ScanResult) {
@@ -127,6 +138,8 @@ export function rulesFor(r: ScanResult) {
     if (f.kind === "money") return { ...base, title: `${f.tool} above $500`, fields: ["amount", "total", "value", "price"], threshold: 500, effect: "approval" };
     if (f.kind === "send") return { ...base, title: `${f.tool} more than 20 times an hour`, rate: { max: 20, per: "hour" }, effect: "approval" };
     if (f.kind === "data") return { ...base, title: `${f.tool} waits for a human`, effect: "approval" };
+    if (f.kind === "secret") return { ...base, title: `${f.tool} waits for a human`, effect: "approval" };
+    if (f.kind === "net") return { ...base, title: `${f.tool} never reaches an internal address`, when: [{ field: "url", pattern: INTERNAL_ADDRESS }], effect: "block" };
     return { ...base, title: `${f.tool} waits for a human`, effect: "approval" };
   });
 }
@@ -137,8 +150,8 @@ export function report(r: ScanResult, fmt: { bold: (s: string) => string; dim: (
   out.push("", bold("Leashgate scan") + dim(`  ${r.root}  ·  ${r.files} files read, nothing sent`), "");
   out.push(`  ${pad("AI agents", 14)}${r.aiFiles.length ? `${r.aiFiles.length} file${r.aiFiles.length > 1 ? "s" : ""} call an AI SDK${r.libs.length ? dim(" (" + r.libs.join(", ") + ")") : ""}` : dim("no AI SDK found")}`);
   if (r.direct.length) out.push(`  ${pad("AI calls", 14)}${r.direct.length} file${r.direct.length > 1 ? "s" : ""} call a model provider directly${dim(" (" + r.providers.join(", ") + "): a daily budget and a loop stop protect their spend")}`);
-  out.push(`  ${pad("Risky tools", 14)}${r.tools.length ? col(r.tools.length ? 33 : 32, String(r.tools.length)) + dim(" an agent can call that move money, delete, send or run commands") : dim("none found")}`);
-  const KC: Record<string, number> = { money: 33, destroy: 31, send: 35, exec: 31, data: 36 };
+  out.push(`  ${pad("Risky tools", 14)}${r.tools.length ? col(r.tools.length ? 33 : 32, String(r.tools.length)) + dim(" an agent can call that move money, delete, send, run commands, read secrets or fetch URLs") : dim("none found")}`);
+  const KC: Record<string, number> = { money: 33, destroy: 31, send: 35, exec: 31, data: 36, secret: 31, net: 36 };
   for (const f of r.tools.slice(0, 25)) out.push(`    ${col(KC[f.kind] || 37, pad(f.kind, 8))} ${pad(f.tool, 28)} ${dim(f.file + ":" + f.line)}`);
   if (r.tools.length > 25) out.push(dim(`    and ${r.tools.length - 25} more (use --json for the full list)`));
   if (r.secrets.length) {

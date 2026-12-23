@@ -28,7 +28,7 @@ normal commands run and only the catastrophic ones (`rm -rf ~`, `DROP DATABASE`,
 npx leashgate scan
 ```
 
-Reads the repository on your machine and lists the tools your AI agents can call that move money, delete, send or run commands, API keys written in code, and the rules in `CLAUDE.md` or `AGENTS.md` that the model reads but nothing enforces. Nothing is sent.
+Reads the repository on your machine and lists the tools your AI agents can call that move money, delete, send, run commands, read secrets or fetch URLs, API keys written in code, and the rules in `CLAUDE.md` or `AGENTS.md` that the model reads but nothing enforces. Nothing is sent.
 
 ```bash
 npx leashgate scan --open           # the same result as a page in your browser, one drafted rule per risky tool; nothing is sent
