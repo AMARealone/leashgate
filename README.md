@@ -7,6 +7,7 @@ Leashgate is a firewall for AI agents. Before your agent refunds a customer, del
 This repository holds the open-source client libraries (MIT). They have **no dependencies** and fit in one file each, so you can read exactly what they send.
 
 - Website: https://leashgate.com
+- Demo video (54 s): https://www.youtube.com/watch?v=fDpUN8CZdao
 - Docs: https://leashgate.com/docs/
 - Why this exists: [9 public incidents where AI agents acted on their own](https://leashgate.com/research/ai-agent-incidents/)
 
