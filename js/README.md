@@ -19,6 +19,8 @@ npx leashgate guard status   # what is installed
 npx leashgate guard off      # remove it
 ```
 
+**If the guard itself breaks, the action is blocked.** A crash, a missing hook file, an unreadable tool call or a timeout stops the command instead of letting it run (`onFailure: "block"` in Claude Code, `failClosed` in Cursor). Installed with 0.4.4 or earlier? Run `npx leashgate guard` again. If Leashgate's server cannot be reached, only catastrophic commands are refused and the rest runs.
+
 Only the command line, the tool name and the paths are sent; never file contents. If Leashgate cannot be reached,
 normal commands run and only the catastrophic ones (`rm -rf ~`, `DROP DATABASE`, disk overwrite) are refused.
 

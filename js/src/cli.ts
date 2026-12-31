@@ -46,12 +46,21 @@ async function call(path: string, body?: unknown, timeoutMs = 8000): Promise<any
 }
 
 /* ---------------- the hook ---------------- */
+// A guard that breaks must not let the command through. Exit code 2 is the one answer Claude Code and Cursor both read as
+// "blocked", including versions that know nothing about onFailure / failClosed. Everything unexpected ends here.
+function broken(e: unknown): never {
+  process.stderr.write(`[leashgate] The guard failed, so this action was NOT run: ${String((e as any)?.message || e)}\nDo not try another way to do it; tell the user. To fix: run "npx leashgate guard" again in your own terminal (or "npx leashgate guard off" to remove the guard).\n`);
+  process.exit(2);
+}
+// Internal limit, just under the timeout given to the coding agent: a stuck hook answers "blocked" before the agent gives up on it.
+const HOOK_TIMEOUT = 1860;
 // Last line of defence when Leashgate cannot be reached: only the commands nobody ever means.
 const CATASTROPHIC = /(^|[;&|]\s*)(sudo\s+)?rm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]+\s+)*(\/|~|\$HOME)(\/?\*?)?(\s|$)|\bDROP\s+DATABASE\b|\bmkfs(\.\w+)?\s|\bdd\s+.*of=\/dev\/[sh]d/i;
 
 async function hook(client: string) {
   const raw = await new Promise<string>((res) => { let s = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", (d) => (s += d)); process.stdin.on("end", () => res(s)); });
-  let ev: any = {}; try { ev = JSON.parse(raw || "{}"); } catch { /* nothing to check */ }
+  let ev: any; try { ev = JSON.parse(raw); } catch { broken("the tool call could not be read"); }
+  if (!ev || typeof ev !== "object") broken("the tool call could not be read");
   const isCursor = client === "cursor";
   const tool = isCursor ? (typeof ev.command === "string" ? "Bash" : ev.tool_name ? (String(ev.tool_name).startsWith("mcp") ? ev.tool_name : `mcp:${ev.server || "mcp"}/${ev.tool_name}`) : "Bash") : ev.tool_name || "Bash";
   const input = isCursor ? (typeof ev.command === "string" ? { command: ev.command } : ev.tool_input || {}) : ev.tool_input || {};
@@ -64,7 +73,10 @@ async function hook(client: string) {
   if (!conf().apiKey) answer("allow");
   const body = { tool, input, cwd, home: HOME, client: isCursor ? "cursor" : "claude-code" };
   let r: any;
-  try { r = await call("/guard", body); }
+  try {
+    r = await call("/guard", body);
+    if (!r?.decision) throw new Error("answer without a decision");
+  }
   catch (e: any) {
     const cmd = String(input.command || "");
     if (e?.status && e.status < 500 && e.status !== 429) answer("allow"); // a bad key must not lock the developer out of their own machine
@@ -72,7 +84,7 @@ async function hook(client: string) {
     process.stderr.write(`[leashgate] unreachable, command let through: ${String(e?.message || e)}\n`);
     answer("allow");
   }
-  if (r.decision === "allow" || !r.decision) answer("allow");
+  if (r.decision === "allow") answer("allow");
   if (r.decision === "block" || r.decision === "quarantine")
     answer("deny", `[Leashgate] Blocked: ${r.label || r.action} (${r.rule || r.decision}). ${r.reason || ""}. This is a rule outside the model: do not try another way to do the same thing; ask the user.`.replace(/\s+\./g, "."));
   if (r.decision === "approval_required" && r.approval_id) {
@@ -81,22 +93,25 @@ async function hook(client: string) {
     while (Date.now() - start < wait) {
       await new Promise((res) => setTimeout(res, 2500));
       let st: any; try { st = await call("/approvals/" + r.approval_id); } catch { continue; }
-      if (st.status === "approved") { try { const again = await call("/guard", body); if (again.decision === "allow") answer("allow"); } catch { /* fall through */ } answer("allow"); }
+      if (st.status === "approved") answer("allow");
       if (st.status === "denied") answer("deny", `[Leashgate] Denied by a human: ${r.label || r.action}. Do not retry; ask the user what to do instead.`);
     }
     answer("deny", `[Leashgate] ${r.label || r.action} is waiting for human approval (${r.approval_id}): ${r.reason || r.rule}. Approve it in Leashgate, then run the same command again.`);
   }
-  answer("allow");
+  broken(`unexpected decision "${r.decision}"`);
 }
 
 /* ---------------- install ---------------- */
-const isOurs = (h: any) => JSON.stringify(h || {}).includes(".leashgate/hook.mjs");
+const isOurs = (h: any) => /\.leashgate(\/|\\\\)+hook\.mjs/.test(JSON.stringify(h || {})); // "/" or, on Windows, an escaped "\"
 function installClaude(): boolean {
   if (!existsSync(join(HOME, ".claude"))) return false;
   const s = readJson(CLAUDE) || {};
   s.hooks = s.hooks || {};
   const pre = (s.hooks.PreToolUse || []).filter((h: any) => !isOurs(h));
-  pre.push({ matcher: "Bash|Write|Edit|MultiEdit|Read|NotebookEdit|mcp__.*", hooks: [{ type: "command", command: `node "${HOOK}" claude`, timeout: 1800 }] });
+  // onFailure "block" (Claude Code 2.1.295+): a hook that cannot start, crashes or times out stops the action.
+  // "|| exit 2" does the same for a missing file or a missing node on older versions (POSIX shells).
+  const command = `node "${HOOK}" claude` + (process.platform === "win32" ? "" : " || exit 2");
+  pre.push({ matcher: "Bash|Write|Edit|MultiEdit|Read|NotebookEdit|mcp__.*", hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT, onFailure: "block" }] });
   s.hooks.PreToolUse = pre;
   writeJson(CLAUDE, s);
   return true;
@@ -107,7 +122,7 @@ function installCursor(): boolean {
   s.version = s.version || 1; s.hooks = s.hooks || {};
   for (const ev of ["beforeShellExecution", "beforeMCPExecution"]) {
     s.hooks[ev] = (s.hooks[ev] || []).filter((h: any) => !isOurs(h));
-    s.hooks[ev].push({ command: `node "${HOOK}" cursor` });
+    s.hooks[ev].push({ command: `node "${HOOK}" cursor`, failClosed: true, timeout: HOOK_TIMEOUT });
   }
   writeJson(CURSOR, s);
   return true;
@@ -125,6 +140,9 @@ function status() {
   console.log("  API key     " + (conf().apiKey ? col(32, "set") : col(31, "missing: run npx leashgate guard")));
   console.log("  Claude Code " + (isOurs(c?.hooks?.PreToolUse) ? col(32, "protected") : dim("not installed")));
   console.log("  Cursor      " + (isOurs(u?.hooks) ? col(32, "protected") : dim("not installed")));
+  const old = (list: any[] | undefined, key: string) => (list || []).some((h) => isOurs(h) && !JSON.stringify(h).includes(key));
+  if (old(c?.hooks?.PreToolUse, "onFailure") || old(u?.hooks?.beforeShellExecution, "failClosed") || old(u?.hooks?.beforeMCPExecution, "failClosed"))
+    console.log(col(33, "  Update      ") + "this install lets actions through if the guard crashes: run npx leashgate guard again");
   console.log("  Codex       " + dim("use the Leashgate MCP server: https://leashgate.com/integrations/codex/"));
 }
 async function test() {
@@ -208,7 +226,12 @@ async function scanCmd(args: string[]) {
 }
 
 const [cmd, sub] = process.argv.slice(2);
-if (cmd === "hook") hook(sub || "claude");
+if (cmd === "hook") {
+  process.on("uncaughtException", broken);
+  process.on("unhandledRejection", broken);
+  setTimeout(() => broken("no answer in time"), (HOOK_TIMEOUT - 30) * 1000).unref();
+  hook(sub || "claude").catch(broken);
+}
 else if (cmd === "guard" && sub === "off") uninstall();
 else if (cmd === "guard" && sub === "status") status();
 else if (cmd === "guard" && sub === "test") test();

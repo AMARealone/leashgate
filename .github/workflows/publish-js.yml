@@ -1,0 +1,22 @@
+name: publish leashgate (npm)
+# Run by hand (Actions tab, "Run workflow") or by pushing a tag like js-v0.4.5. Needs the repository secret NPM_TOKEN.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["js-v*"]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: cd js && npm install --ignore-scripts && npm test
+      - run: cd js && npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
